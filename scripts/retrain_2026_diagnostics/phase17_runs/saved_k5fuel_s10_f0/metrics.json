@@ -1,0 +1,66 @@
+{
+  "run_name": "saved_k5fuel_s10_f0",
+  "config": {
+    "run_name": "saved_k5fuel_s10_f0",
+    "data": {
+      "min_obs_per_site": 0,
+      "distance_buffer_km": 0,
+      "temporal_holdout_year": 2024,
+      "use_doy": true,
+      "use_climate": true,
+      "use_climatology": true,
+      "n_lags": 23
+    },
+    "folds": {
+      "n_folds": 5,
+      "seed": 10,
+      "fold_index": 0,
+      "stratify_by": "fuel"
+    },
+    "model": {
+      "lstm_width": 64,
+      "n_lstm_layers": 2,
+      "dense_widths": [
+        128,
+        64
+      ],
+      "dropout": 0.15,
+      "dense_dropout": 0.1
+    },
+    "training": {
+      "learning_rate": 0.001,
+      "batch_size": 32,
+      "loss": "huber",
+      "huber_delta": 1.0,
+      "epochs": 200,
+      "patience": 20,
+      "scaler": "robust",
+      "robust_q": [
+        5,
+        95
+      ],
+      "save_model": true
+    }
+  },
+  "variant": "phase17_final_v2",
+  "n_pre_rows": 6273,
+  "n_pre_sites": 223,
+  "n_spatial_val_sites": 49,
+  "n_temporal_val_rows": 728,
+  "n_temporal_val_sites": 81,
+  "train_r2": 0.6931608398409659,
+  "spatial_val_r2": 0.5150925187405488,
+  "spatial_val_rmse": 29.532029219274776,
+  "temporal_val_r2": 0.6089346846867629,
+  "temporal_val_rmse": 23.282210178673175,
+  "per_landcover_spatial_r2": {
+    "evergreen_forest": 0.05540610865959139,
+    "shrub": 0.5837232225347699
+  },
+  "per_landcover_temporal_r2": {
+    "evergreen_forest": 0.3061817113196367,
+    "shrub": 0.6678054902177932
+  },
+  "n_epochs_trained": 22,
+  "pass_bar": false
+}

@@ -1,0 +1,8 @@
+{
+  "run_name": "saved_k5fuel_s10_f0",
+  "data": {"min_obs_per_site": 0, "distance_buffer_km": 0, "temporal_holdout_year": 2024,
+    "use_doy": true, "use_climate": true, "use_climatology": true, "n_lags": 23},
+  "folds": {"n_folds": 5, "seed": 10, "fold_index": 0, "stratify_by": "fuel"},
+  "model": {"lstm_width": 64, "n_lstm_layers": 2, "dense_widths": [128, 64], "dropout": 0.15, "dense_dropout": 0.10},
+  "training": {"learning_rate": 0.001, "batch_size": 32, "loss": "huber", "huber_delta": 1.0, "epochs": 200, "patience": 20, "scaler": "robust", "robust_q": [5, 95], "save_model": true}
+}

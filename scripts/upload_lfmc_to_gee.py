@@ -18,8 +18,20 @@ import sys
 import time
 
 import ee
+import pandas as pd
 from google.oauth2 import service_account
 from google.cloud import storage
+
+
+def sm_window(target):
+    """SM bin window (start, end_exclusive) as ISO-UTC strings, from target end date.
+    15th -> 1st..16th; end-of-month -> 16th..1st of next month."""
+    d = pd.Timestamp(target)
+    if d.day == 15:
+        start, end = d.replace(day=1), d.replace(day=16)
+    else:
+        start, end = d.replace(day=16), (d + pd.Timedelta(days=1))
+    return start.strftime('%Y-%m-%dT00:00:00Z'), end.strftime('%Y-%m-%dT00:00:00Z')
 
 sys.path.insert(0, os.path.dirname(__file__))
 from dirs import dir_data
@@ -32,7 +44,9 @@ DEFAULT_COLLECTION = 'projects/earthengine-legacy/assets/users/kkraoj/lfm-mapper
 DEFAULT_BUCKET = 'lfmc-inputs'
 LFMC_DIR = os.path.join(dir_data, 'lfmc_maps')
 
-DATE_RE = re.compile(r'lfmc_map_(\d{4}-\d{2}-\d{2})\.tif$')
+# Accepts both lfmc_map_YYYY-MM-DD.tif (old pipeline) and
+# lfmc_map_YYYY-MM-DD_phase17.tif (new pipeline).
+DATE_RE = re.compile(r'lfmc_map_(\d{4}-\d{2}-\d{2})(?:_phase17)?\.tif$')
 
 
 def get_clients():
@@ -48,14 +62,25 @@ def main():
     parser.add_argument('--bucket', default=DEFAULT_BUCKET)
     parser.add_argument('--gcs-prefix', default='lfmc')
     parser.add_argument('--date', default=None, help='Only upload this date (YYYY-MM-DD)')
+    parser.add_argument('--phase17-only', action='store_true',
+                        help='Only upload phase17 maps (lfmc_map_*_phase17.tif)')
+    parser.add_argument('--force', action='store_true',
+                        help='Re-ingest even if asset already exists (overwrite)')
     parser.add_argument('--dry-run', action='store_true')
     args = parser.parse_args()
 
     storage_client = get_clients()
     bucket = storage_client.bucket(args.bucket)
 
-    pattern = f'lfmc_map_{args.date}.tif' if args.date else 'lfmc_map_*.tif'
-    tifs = sorted(glob.glob(os.path.join(LFMC_DIR, pattern)))
+    if args.date:
+        # Prefer phase17 variant if it exists
+        p17 = os.path.join(LFMC_DIR, f'lfmc_map_{args.date}_phase17.tif')
+        old = os.path.join(LFMC_DIR, f'lfmc_map_{args.date}.tif')
+        tifs = [p17] if os.path.exists(p17) else ([old] if os.path.exists(old) else [])
+    elif args.phase17_only:
+        tifs = sorted(glob.glob(os.path.join(LFMC_DIR, 'lfmc_map_*_phase17.tif')))
+    else:
+        tifs = sorted(glob.glob(os.path.join(LFMC_DIR, 'lfmc_map_*.tif')))
     print(f'[INFO] Found {len(tifs)} LFMC TIFs in {LFMC_DIR}')
 
     pairs = []
@@ -65,6 +90,21 @@ def main():
             print(f'  skip (no date in name): {os.path.basename(f)}')
             continue
         pairs.append((m.group(1), f))
+
+    # Skip dates already in the collection (unless --force)
+    if not args.force:
+        try:
+            existing = {a['name'].split('/')[-1]
+                        for a in ee.data.listAssets({'parent': args.collection}).get('assets', [])}
+        except Exception:
+            existing = set()
+        before = len(pairs)
+        pairs = [(d, p) for d, p in pairs if f'lfmc_map_{d}' not in existing]
+        skipped_existing = before - len(pairs)
+        if skipped_existing:
+            print(f'[INFO] Skipping {skipped_existing} dates already in collection')
+    else:
+        print(f'[INFO] --force: will re-ingest all matched files (overwrite)')
 
     print(f'[INFO] {len(pairs)} files to process')
     print(f'[INFO] Target collection: {args.collection}')
@@ -93,10 +133,12 @@ def main():
         # 2. Submit ingestion task
         asset_id = f'{args.collection}/lfmc_map_{date}'
         task_id = ee.data.newTaskId(1)[0]
+        start_iso, end_iso = sm_window(date)
         request = {
             'name': asset_id,
             'tilesets': [{'sources': [{'uris': [gcs_uri]}]}],
-            'startTime': f'{date}T00:00:00Z',
+            'startTime': start_iso,
+            'endTime': end_iso,
             'properties': {'date': date},
             'pyramidingPolicy': 'MEAN',
         }
