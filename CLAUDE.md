@@ -117,6 +117,26 @@ Bucket reassembly used `latlon.append(...)` which was removed in pandas 2.0.
 latlon = pd.concat([latlon, pd.read_pickle(...)], ignore_index=True).astype(np.float32)
 ```
 
+## Bugs fixed (Nov 2026)
+
+### 7. Lag-order reversed in batched map pipeline (`make_lfmc_map_vN.py`, v2–v5)
+`scaler.feat_cols` orders each dynamic feature's 24 lags **oldest-first**:
+`f(t-23), f(t-22), …, f(t-0)`. v2 through v5 built the flat feat_mat **newest-first**
+(`ti = n_lags - k`, i.e. `t-0, t-1, …, t-23`), silently pairing each timestep with the
+wrong lag column before scaling. Full-grid map at NFMD sites gave R²≈−1.55 vs cache_pred
+instead of the expected ≈+0.86. The diagnostic pipeline was immune because it used
+dict-lookup-by-name (`feat_row['nirv(t-23)'] = dyn_tensor[ti=0, ...]`), so lag order
+only mattered when features were written positionally.
+**Fix (v6, now `make_lfmc_map.py`):**
+```python
+for fi in range(39):
+    for ti in range(n_lags + 1):     # 0 → 23, oldest first
+        feat_mat[:, col_idx] = dyn[valid, ti, fi]
+        col_idx += 1
+```
+Verified 2023-07-15: R²=+0.857, mean|d|=4.66 at 10 NFMD sites.
+Archived iteration scripts (v2–v6, pre_batched) live in `scripts/archive_pre_v6/`.
+
 ## Notes
 - SLURM logs go to `$HOME/lfmc_logs/%j.{out,err}` (each user's home — automatically created on first run)
 - The overflow warnings (`RuntimeWarning: overflow encountered in cast`) in stderr are expected and harmless — they come from float16 arithmetic before the float64 cast

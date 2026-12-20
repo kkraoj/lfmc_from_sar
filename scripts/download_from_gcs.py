@@ -22,8 +22,8 @@ KEY_FILE = '/oak/stanford/groups/konings/projects/rao_2020/code/env/gcp_service_
 SERVICE_ACCOUNT = 'lfmc-103@project-3af726f4-b7ec-4b39-ae4.iam.gserviceaccount.com'
 PROJECT = 'project-3af726f4-b7ec-4b39-ae4'
 
-LOCAL_DIR = os.path.join(dir_data, 'map/dynamic_maps/inputs_250m')
-os.makedirs(LOCAL_DIR, exist_ok=True)
+DEFAULT_LOCAL_DIR = os.path.join(dir_data, 'map/dynamic_maps/inputs_250m')
+DEFAULT_GCS_PREFIX = 'inputs_250m'
 
 
 def gcs_client():
@@ -35,14 +35,21 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--year', type=int, action='append', required=True)
     parser.add_argument('--bucket', default='lfmc-inputs')
+    parser.add_argument('--gcs-prefix', default=DEFAULT_GCS_PREFIX,
+                        help='GCS blob prefix (without trailing /). e.g. inputs_250m_c02_match, era5_rolling')
+    parser.add_argument('--local-dir', default=DEFAULT_LOCAL_DIR,
+                        help='Local destination directory (absolute path)')
     args = parser.parse_args()
+
+    LOCAL_DIR = args.local_dir
+    os.makedirs(LOCAL_DIR, exist_ok=True)
 
     client = gcs_client()
     downloaded_blobs = []
     skipped = 0
 
     for year in args.year:
-        prefix = f'inputs_250m/{year}-'
+        prefix = f'{args.gcs_prefix}/{year}-'
         blobs = list(client.list_blobs(args.bucket, prefix=prefix))
         print(f'[INFO] {year}: found {len(blobs)} blobs with prefix {prefix}')
         for blob in blobs:
